@@ -77,8 +77,8 @@ All endpoints are under `/api/guilds/{guildId}` and require an `X-API-Key` heade
 Requires Java 25, Maven, and Python 3.10+.
 
 ```bash
-cd server && mvn test                    # unit + integration tests (H2, AI and Discord mocked)
-cd ai && pip install -r requirements-dev.txt && pytest
+cd server && mvn package -DskipTests
+cd ai && pip install -r requirements.txt
 ```
 
 Deployment: see [DEPLOY.md](DEPLOY.md).

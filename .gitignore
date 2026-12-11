@@ -7,5 +7,4 @@ server/target/
 # Python / FastAPI
 ai/__pycache__/
 ai/.venv/
-ai/.pytest_cache/
 *.pyc
