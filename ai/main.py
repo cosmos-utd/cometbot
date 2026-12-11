@@ -11,9 +11,10 @@ from pydantic import BaseModel
 
 app = FastAPI(title="CometBot AI")
 
-MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "amazon.titan-text-express-v1")
+MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0")
 REGION = os.environ.get("AWS_REGION", "us-east-2")
-# Titan Text Express reads ~8K tokens; longer syllabi are rejected instead of silently truncated.
+# Cost guard rather than a context limit: Nova Lite handles far more, but a huge syllabus
+# costs money and rarely extracts better.
 MAX_SYLLABUS_CHARS = int(os.environ.get("MAX_SYLLABUS_CHARS", 20_000))
 
 VALID_TYPES = {"assignment", "quiz", "test", "exam", "final", "other"}
@@ -57,33 +58,39 @@ def _client():
 
 
 def call_model(syllabus: str, today: date) -> list[ModelDeadline]:
+    # Converse adapts the request to the model family, so swapping BEDROCK_MODEL_ID
+    # (Nova, Claude, ...) doesn't require touching the payload format.
     try:
-        response = _client().invoke_model(
+        response = _client().converse(
             modelId=MODEL_ID,
-            contentType="application/json",
-            accept="application/json",
-            body=json.dumps(
+            messages=[
                 {
-                    "inputText": PROMPT.format(today=today.isoformat(), syllabus=syllabus),
-                    "textGenerationConfig": {"maxTokenCount": 3000, "temperature": 0.0},
+                    "role": "user",
+                    "content": [{"text": PROMPT.format(today=today.isoformat(), syllabus=syllabus)}],
                 }
-            ).encode("utf-8"),
+            ],
+            inferenceConfig={"maxTokens": 3000, "temperature": 0.0},
         )
-        payload = json.loads(response["body"].read().decode("utf-8"))
     except ClientError as exc:
         code = exc.response.get("Error", {}).get("Code", "error")
-        raise ExtractionError(f"Bedrock returned {code}") from exc
+        message = exc.response.get("Error", {}).get("Message", "")
+        detail = f"Bedrock returned {code}"
+        if message:
+            detail += f": {message}"
+        raise ExtractionError(detail) from exc
     except (BotoCoreError, ValueError) as exc:
         raise ExtractionError("could not reach Bedrock") from exc
 
-    result = (payload.get("results") or [{}])[0]
-    if result.get("completionReason") == "LENGTH":
+    if response.get("stopReason") == "max_tokens":
         raise ExtractionError("the syllabus has too many deadlines to extract in one pass")
-    return parse_output(result.get("outputText", ""))
+
+    blocks = response.get("output", {}).get("message", {}).get("content", [])
+    text = "".join(block.get("text", "") for block in blocks)
+    return parse_output(text)
 
 
 def parse_output(text: str) -> list[ModelDeadline]:
-    """Titan has no JSON mode: pull the first JSON array out of its reply."""
+    """Models here have no strict JSON mode: pull the first JSON array out of the reply."""
     clean = text.strip()
     clean = re.sub(r"^```(?:json)?\s*", "", clean)
     clean = re.sub(r"\s*```$", "", clean)

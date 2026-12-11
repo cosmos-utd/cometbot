@@ -95,18 +95,17 @@ def test_unknown_types_become_other(fake_model):
     assert resp.json()["items"][0]["type"] == "other"
 
 
-def test_calls_titan_with_the_expected_request(monkeypatch):
-    import io
-    import json as _json
-
+def test_calls_bedrock_with_the_expected_request(monkeypatch):
     sent = {}
 
     class FakeBedrock:
-        def invoke_model(self, **kwargs):
+        def converse(self, **kwargs):
             sent.update(kwargs)
-            body = {"results": [{"outputText": '[{"title": "HW 1", "type": "assignment", "date": "2026-09-10"}]',
-                                 "completionReason": "FINISH"}]}
-            return {"body": io.BytesIO(_json.dumps(body).encode())}
+            text = '[{"title": "HW 1", "type": "assignment", "date": "2026-09-10"}]'
+            return {
+                "stopReason": "end_turn",
+                "output": {"message": {"role": "assistant", "content": [{"text": text}]}},
+            }
 
     monkeypatch.setattr(main, "_client", lambda: FakeBedrock())
 
@@ -114,19 +113,18 @@ def test_calls_titan_with_the_expected_request(monkeypatch):
 
     assert result[0].title == "HW 1"
     assert sent["modelId"] == main.MODEL_ID
-    request = _json.loads(sent["body"])
-    assert "Today's date is 2026-08-20" in request["inputText"]
-    assert "HW 1 due Sep 10" in request["inputText"]
+    prompt = sent["messages"][0]["content"][0]["text"]
+    assert "Today's date is 2026-08-20" in prompt
+    assert "HW 1 due Sep 10" in prompt
 
 
-def test_truncated_titan_output_is_an_error(monkeypatch):
-    import io
-    import json as _json
-
+def test_truncated_output_is_an_error(monkeypatch):
     class FakeBedrock:
-        def invoke_model(self, **kwargs):
-            body = {"results": [{"outputText": '[{"title": "HW 1"', "completionReason": "LENGTH"}]}
-            return {"body": io.BytesIO(_json.dumps(body).encode())}
+        def converse(self, **kwargs):
+            return {
+                "stopReason": "max_tokens",
+                "output": {"message": {"role": "assistant", "content": [{"text": '[{"title": "HW 1"'}]}},
+            }
 
     monkeypatch.setattr(main, "_client", lambda: FakeBedrock())
     with pytest.raises(ExtractionError, match="too many deadlines"):

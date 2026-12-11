@@ -4,9 +4,11 @@ Target: **1 EC2** running the Spring Boot app + FastAPI service, **1 RDS MySQL**
 
 ## 0. Discord
 
-- In the [Discord developer portal](https://discord.com/developers/applications), open your bot and enable the
-  **Message Content** privileged intent (commands are read from message text).
-- Invite the bot with the **Send Messages**, **Read Message History** and **View Channels** permissions.
+- Commands are slash commands, so the app needs the `applications.commands` scope as well as `bot`.
+  Invite with scopes `bot%20applications.commands` and permissions Send Messages + View Channels.
+- The bot requests **no gateway intents** and does not need the Message Content intent. It only reads command
+  interactions and writes reminder messages, so every response is ephemeral (private) and only reminders are
+  posted in the channel.
 
 ## 1. RDS (MySQL)
 
@@ -18,16 +20,18 @@ Target: **1 EC2** running the Spring Boot app + FastAPI service, **1 RDS MySQL**
 
 ## 2. Bedrock
 
-- In the Bedrock console for `us-east-2`, open **Model access** and confirm **Titan Text G1 - Express**
-  (`amazon.titan-text-express-v1`) is enabled, and check Bedrock's model lifecycle page that it isn't
-  marked legacy/end-of-life in your region.
-- Titan reads about 8K tokens, so syllabi over 20,000 characters are rejected with a clear error
-  (`MAX_SYLLABUS_CHARS` / `app.syllabus.max-chars`).
+- In the Bedrock console for `us-east-2`, open **Model access** and confirm **Amazon Nova Lite**
+  (`amazon.nova-lite-v1:0`) is enabled. The Titan Text G1 models are retired; using one returns
+  `ValidationException: The provided model identifier is invalid`.
+- Nova Lite is called through the **Converse API**, so `BEDROCK_MODEL_ID` can be pointed at any
+  Converse-capable model (e.g. `us.amazon.nova-micro-v1:0`) without changing the payload.
+- Syllabi over 20,000 characters are rejected with a clear error (`MAX_SYLLABUS_CHARS` /
+  `app.syllabus.max-chars`) as a cost guard, not because of the context limit.
 
 ## 3. EC2
 
 - Launch an Ubuntu 24.04 instance (t3.small+), attach an **IAM instance role** allowed to call
-  `bedrock:InvokeModel` on the Titan model (e.g. `AmazonBedrockFullAccess`).
+  `bedrock:InvokeModel` on the Nova model (e.g. `AmazonBedrockFullAccess`).
 - Security group: allow **22** (SSH) and **8080** (API) from your IP. **8000 stays private.**
 
 ## 4. Install on EC2
@@ -59,7 +63,7 @@ After=network.target
 [Service]
 WorkingDirectory=/opt/cometbot/ai
 Environment=AWS_REGION=us-east-2
-Environment=BEDROCK_MODEL_ID=amazon.titan-text-express-v1
+Environment=BEDROCK_MODEL_ID=amazon.nova-lite-v1:0
 ExecStart=/opt/cometbot/ai/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
 Restart=on-failure
 
@@ -121,7 +125,8 @@ curl localhost:8000/health            # {"status":"up"}
 curl -H "X-API-Key: $API_KEY" localhost:8080/api/guilds/<guild-id>/deadlines
 ```
 
-In Discord, run `!help`, then `!setsyllabus` with a syllabus PDF attached.
+In Discord, run `/help`, then `/setsyllabus` with a syllabus attached. Both replies are ephemeral — only you
+see them. Reminders appear in the channel set with `/setchannel`.
 
 ## Updating
 
