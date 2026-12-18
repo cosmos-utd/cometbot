@@ -6,7 +6,7 @@ from functools import lru_cache
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
-import config
+from app import config
 
 VALID_TYPES = {"assignment", "quiz", "test", "exam", "final", "other"}
 

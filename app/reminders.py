@@ -5,8 +5,7 @@ from datetime import date
 
 import discord
 
-import config
-import store
+from app import config, store
 
 log = logging.getLogger(__name__)
 MAX_BODY = 1900

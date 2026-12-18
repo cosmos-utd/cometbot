@@ -5,10 +5,7 @@ from typing import Optional
 import discord
 from discord import app_commands
 
-import config
-import reminders
-import store
-import syllabus
+from app import config, reminders, store, syllabus
 
 log = logging.getLogger(__name__)
 intents = discord.Intents.none()

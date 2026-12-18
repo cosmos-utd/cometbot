@@ -2,7 +2,7 @@ import os
 
 import pymysql
 
-import store
+from app import store
 
 source = pymysql.connect(
     host=os.environ["DB_HOST"],

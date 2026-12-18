@@ -1,7 +1,7 @@
 import sqlite3
 from datetime import date, timedelta
 
-import config
+from app import config
 
 TYPES = ("assignment", "quiz", "test", "exam", "final", "other")
 
