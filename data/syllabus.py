@@ -4,7 +4,9 @@ from io import BytesIO
 
 import pdfplumber
 
-from app import config, extract, store
+from ai import extract
+from data import store
+from settings import config
 
 log = logging.getLogger(__name__)
 
